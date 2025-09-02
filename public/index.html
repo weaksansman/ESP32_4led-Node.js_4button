@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 LED Control</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <style>
+        body {
+            background-color: #808080;
+            padding: 20px;
+        }
+
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 600px;
+        }
+
+        .led-btn {
+            width: 120px;
+            height: 60px;
+            margin: 10px;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .states-info {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .state-item {
+            margin-bottom: 10px;
+            font-family: monospace;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center mb-4">esp32 led control xddddddddddddddddddd</h1>
+        
+        <div class="text-center">
+            <button id="btn0" class="btn btn-danger led-btn" onclick="toggleLED(0)">LED 1</button>
+            <button id="btn1" class="btn btn-danger led-btn" onclick="toggleLED(1)">LED 2</button>
+            <button id="btn2" class="btn btn-danger led-btn" onclick="toggleLED(2)">LED 3</button>
+            <button id="btn3" class="btn btn-danger led-btn" onclick="toggleLED(3)">LED 4</button>
+        </div>
+
+        <div class="states-info">
+            <h5>Current States:</h5>
+            <div id="statesDisplay">
+                <div class="state-item">LED1 (Pin 13): false - LOW</div>
+                <div class="state-item">LED2 (Pin 12): false - LOW</div>
+                <div class="state-item">LED3 (Pin 14): false - LOW</div>
+                <div class="state-item">LED4 (Pin 27): false - LOW</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        let websocket = null;
+        let ledStates = [false, false, false, false];
+        let ledPins = [13, 12, 14, 27];
+
+        function connectWebSocket() {
+            websocket = new WebSocket('ws://localhost:8080');
+
+            websocket.onopen = function() {
+                console.log('Connected to WebSocket server');
+            };
+
+            websocket.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'initial_status' || data.type === 'led_status_update') {
+                    ledStates = data.leds || ledStates;
+                    ledPins = data.pins || ledPins;
+                    updateUI();
+                }
+            };
+
+            websocket.onclose = function() {
+                console.log('WebSocket connection closed');
+                setTimeout(connectWebSocket, 3000);
+            };
+        }
+
+        function updateUI() {
+            // Update buttons
+            for (let i = 0; i < 4; i++) {
+                const btn = document.getElementById(`btn${i}`);
+                if (ledStates[i]) {
+                    btn.className = 'btn btn-success led-btn';
+                    btn.textContent = `LED ${i + 1}`;
+                } else {
+                    btn.className = 'btn btn-danger led-btn';
+                    btn.textContent = `LED ${i + 1}`;
+                }
+            }
+            
+            // Update states display
+            const statesDiv = document.getElementById('statesDisplay');
+            statesDiv.innerHTML = '';
+            
+            for (let i = 0; i < 4; i++) {
+                const div = document.createElement('div');
+                div.className = 'state-item';
+                div.textContent = `LED${i + 1} (Pin ${ledPins[i]}): ${ledStates[i]} - ${ledStates[i] ? 'HIGH' : 'LOW'}`;
+                statesDiv.appendChild(div);
+            }
+        }
+
+        function toggleLED(ledIndex) {
+            if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+                console.log('WebSocket not connected');
+                return;
+            }
+            
+            const newState = !ledStates[ledIndex];
+            
+            const command = {
+                command: 'set_led',
+                led: ledIndex,
+                state: newState
+            };
+            
+            console.log(`Sending to ESP32:`, command);
+            websocket.send(JSON.stringify(command));
+            
+            // Update local state immediately for responsiveness
+            ledStates[ledIndex] = newState;
+            updateUI();
+        }
+
+        // Initialize
+        connectWebSocket();
+        updateUI();
+    </script>
+</body>
+</html>
